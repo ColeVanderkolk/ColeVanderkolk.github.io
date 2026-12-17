@@ -79,6 +79,9 @@ export default function Header() {
           <button onClick={() => navigate('/3d-dev')} className="temp-nav-btn">
             3D homepage under development
           </button>
+          <button onClick={() => navigate('/critter-game')} className="temp-nav-btn">
+            Critters of YGGrasil game under development
+          </button>
         </nav>
       </div>
     </header>
