@@ -571,6 +571,98 @@
             color: #fff;
             box-shadow: 0 3px 0 #8f2b1a;
         }
+
+        /* ---- Currencies and shop ---- */
+        #currencies {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        #acorns,
+        #amber {
+            padding: 8px 10px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        #amber {
+            background: #00000040;
+            border-radius: 16px;
+            font-weight: 700;
+            color: #ffb347;
+        }
+
+        #amber::before {
+            content: "";
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            margin-right: 6px;
+            background: #ff9f1a;
+            transform: rotate(45deg);
+            border-radius: 2px;
+        }
+
+        #panel h3 {
+            margin: 14px 0 8px;
+            font-size: 16px;
+            opacity: .9;
+        }
+
+        .balance {
+            display: flex;
+            gap: 14px;
+            font-size: 14px;
+            opacity: .9;
+            margin-bottom: 4px;
+        }
+
+        .shopRow {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            border-radius: 14px;
+            background: #2f5a43;
+        }
+
+        .shopRow .info {
+            flex: 1;
+            min-width: 0;
+            line-height: 1.3;
+            font-size: 15px;
+        }
+
+        .shopRow small {
+            opacity: .85;
+            font-size: 12px;
+        }
+
+        .shopRow .buy {
+            flex: 0 0 auto;
+            min-height: 44px;
+            padding: 0 12px;
+            border: 0;
+            border-radius: 12px;
+            font-weight: 800;
+            font-size: 14px;
+            background: linear-gradient(#f4b94f, #e39a26);
+            color: #2a1c05;
+            box-shadow: 0 3px 0 #a86c14;
+        }
+
+        .shopRow .buy.amber {
+            background: linear-gradient(#ffb04d, #ff8a1a);
+            box-shadow: 0 3px 0 #b85f0a;
+        }
+
+        .shopRow .buy:disabled {
+            background: #4a4f4c;
+            color: #9aa09c;
+            box-shadow: 0 3px 0 #333;
+        }
     </style>
 </head>
 
@@ -579,7 +671,7 @@
 
         <!-- Top bar (tree screen only) -->
         <div id="topBar">
-            <span id="acorns"></span>
+            <div id="currencies"><span id="acorns"></span><span id="amber"></span></div>
             <span id="level"></span>
         </div>
 
@@ -603,6 +695,7 @@
         <!-- The menu that opens above the hamburger button -->
         <div id="menuPanel">
             <button class="main" id="critterBtn"></button>
+            <button class="main" id="shopBtn">Shop</button>
             <button id="battleBtn">Battle</button>
             <button id="resetBtn">Reset progress</button>
         </div>
@@ -621,7 +714,7 @@
         const CRITTER_COST = 5;            // acorns to get a critter
         const GROWTH_COST_PER_LEVEL = 5;   // growing to level N costs N * this
         const DECK_SIZE = 5;               // how many units you bring into battle
-        const EXPIRE_SECONDS = 90;         // a new critter despawns if it isn't placed on the tree within this time
+        const EXPIRE_SECONDS = 30;         // a new critter walks off if it isn't assigned to a branch within this time
 
         // Weather abilities (battle only). cd = cooldown in seconds.
         const WEATHER = [
@@ -643,26 +736,65 @@
         //   shape   = "circle" (Miner), "square" (Tank) or "triangle" (Ranged)
         //   cost    = essence needed to spawn it (battle currency)
         //   carry / mineTime = for miners: essence per trip, and seconds spent harvesting
+        //   gatherMin / gatherAcorns = on a branch, it gathers this many acorns over this many minutes, then falls asleep
+        //   likes   = the branch vegetation it prefers (red, blue, purple or gold). Matching it gives bonus acorns.
         // Weak common critters have SHORT cooldowns so you can spam them.
         // Strong ones have LONG cooldowns.
         // ART GOES HERE LATER: replace image: null with a file path like "art/mouse.png".
         const CRITTER_TYPES = [
             // Circles = miners: fast, fragile, weak attacks
-            { name: "Mossy Mouse", shape: "circle", rarity: "common", color: "#8d9e6a", image: null, hp: 35, atk: 2, speed: 70, cd: 2.5, cost: 5, carry: 3, mineTime: 1.2 },
-            { name: "Pebble Mole", shape: "circle", rarity: "common", color: "#8a8178", image: null, hp: 45, atk: 2, speed: 55, cd: 3, cost: 6, carry: 5, mineTime: 1.6 },
-            { name: "Glow Moth", shape: "circle", rarity: "rare", color: "#e9d36a", image: null, hp: 50, atk: 3, speed: 90, cd: 6, cost: 12, carry: 6, mineTime: 1.0 },
+            { name: "Mossy Mouse", shape: "circle", rarity: "common", color: "#8d9e6a", image: null, hp: 35, atk: 2, speed: 70, cd: 2.5, cost: 5, carry: 3, mineTime: 1.2, gatherMin: 1, gatherAcorns: 3, likes: "red" },
+            { name: "Pebble Mole", shape: "circle", rarity: "common", color: "#8a8178", image: null, hp: 45, atk: 2, speed: 55, cd: 3, cost: 6, carry: 5, mineTime: 1.6, gatherMin: 2, gatherAcorns: 6, likes: "purple" },
+            { name: "Glow Moth", shape: "circle", rarity: "rare", color: "#e9d36a", image: null, hp: 50, atk: 3, speed: 90, cd: 6, cost: 12, carry: 6, mineTime: 1.0, gatherMin: 5, gatherAcorns: 20, likes: "gold" },
             // Squares = tanks: lots of HP, hit hard, short reach
-            { name: "Acorn Beetle", shape: "square", rarity: "common", color: "#a0693c", image: null, hp: 110, atk: 8, speed: 35, cd: 5, cost: 10 },
-            { name: "Dusk Fox", shape: "square", rarity: "rare", color: "#d9703a", image: null, hp: 170, atk: 18, speed: 55, cd: 10, cost: 20 },
-            { name: "Golden Stag", shape: "square", rarity: "legendary", color: "#f2c94c", image: null, hp: 500, atk: 40, speed: 38, cd: 26, cost: 45, size: 22 },
+            { name: "Acorn Beetle", shape: "square", rarity: "common", color: "#a0693c", image: null, hp: 110, atk: 8, speed: 35, cd: 5, cost: 10, gatherMin: 2, gatherAcorns: 5, likes: "blue" },
+            { name: "Dusk Fox", shape: "square", rarity: "rare", color: "#d9703a", image: null, hp: 170, atk: 18, speed: 55, cd: 10, cost: 20, gatherMin: 6, gatherAcorns: 26, likes: "red" },
+            { name: "Golden Stag", shape: "square", rarity: "legendary", color: "#f2c94c", image: null, hp: 500, atk: 40, speed: 38, cd: 26, cost: 45, size: 22, gatherMin: 10, gatherAcorns: 80, likes: "gold" },
             // Triangles = ranged: long reach, low HP
-            { name: "Leaf Wren", shape: "triangle", rarity: "common", color: "#c9b458", image: null, hp: 28, atk: 7, speed: 60, cd: 4, cost: 8, range: 95 },
-            { name: "Moon Owl", shape: "triangle", rarity: "rare", color: "#7f8fd1", image: null, hp: 60, atk: 20, speed: 42, cd: 13, cost: 24, range: 125 },
+            { name: "Leaf Wren", shape: "triangle", rarity: "common", color: "#c9b458", image: null, hp: 28, atk: 7, speed: 60, cd: 4, cost: 8, range: 95, gatherMin: 3, gatherAcorns: 8, likes: "blue" },
+            { name: "Moon Owl", shape: "triangle", rarity: "rare", color: "#7f8fd1", image: null, hp: 60, atk: 20, speed: 42, cd: 13, cost: 24, range: 125, gatherMin: 7, gatherAcorns: 32, likes: "purple" },
+            // Uncommon
+            { name: "Honey Bee", shape: "circle", rarity: "uncommon", color: "#f2b632", image: null, hp: 42, atk: 2, speed: 80, cd: 4, cost: 8, carry: 4, mineTime: 1.1, gatherMin: 3, gatherAcorns: 10, likes: "gold" },
+            { name: "Bramble Hog", shape: "square", rarity: "uncommon", color: "#7a5a46", image: null, hp: 140, atk: 12, speed: 45, cd: 7, cost: 15, gatherMin: 4, gatherAcorns: 14, likes: "purple" },
+            { name: "Reed Heron", shape: "triangle", rarity: "uncommon", color: "#8fb8c9", image: null, hp: 40, atk: 12, speed: 52, cd: 6, cost: 14, range: 105, gatherMin: 4, gatherAcorns: 14, likes: "blue" },
+            // Mythic
+            { name: "Gem Magpie", shape: "circle", rarity: "mythic", color: "#5ad1c8", image: null, hp: 60, atk: 3, speed: 100, cd: 8, cost: 20, carry: 9, mineTime: 0.9, gatherMin: 8, gatherAcorns: 42, likes: "gold" },
+            { name: "Ember Boar", shape: "square", rarity: "mythic", color: "#e0502e", image: null, hp: 300, atk: 28, speed: 48, cd: 18, cost: 32, gatherMin: 9, gatherAcorns: 50, likes: "red" },
+            { name: "Storm Hawk", shape: "triangle", rarity: "mythic", color: "#6a7fe0", image: null, hp: 90, atk: 30, speed: 55, cd: 16, cost: 34, range: 140, gatherMin: 10, gatherAcorns: 60, likes: "blue" },
+            // Legendary
+            { name: "Sunfire Phoenix", shape: "triangle", rarity: "legendary", color: "#ff7a2f", image: null, hp: 140, atk: 48, speed: 50, cd: 28, cost: 50, range: 150, size: 20, gatherMin: 10, gatherAcorns: 90, likes: "red" },
         ];
 
-        // How likely each rarity is (these add up to 100)
-        const RARITY_CHANCE = { common: 70, rare: 25, legendary: 5 };
-        const RARITY_RING = { common: "#ffffff", rare: "#5aa9ff", legendary: "#ffd23f" };
+        // How likely each rarity is when you tap Get critter (these add up to 100)
+        const RARITY_CHANCE = { common: 55, uncommon: 25, rare: 15, mythic: 4.7, legendary: 0.3 };
+        const RARITY_RING = { common: "#ffffff", uncommon: "#5ddf8a", rare: "#5aa9ff", mythic: "#c26bff", legendary: "#ffd23f" };
+
+        // Patrolling critters (new critters waiting at the base to be assigned)
+        const PATROL_CAP = 3;       // at most this many can wait at once
+        const BLINK_AT = 10;        // the overhead timer blinks red when this many seconds are left
+
+        // Acorn economy
+        const CANOPY_TAP_LIMIT = 20;                  // acorns you can shake out of the canopy...
+        const CANOPY_WINDOW_MS = 5 * 60 * 1000;       // ...per rolling 5 minutes
+        const VEG_BONUS = 1.5;                        // acorn multiplier when a critter's branch has the vegetation it likes
+
+        // Premium currency. START_AMBER is a placeholder gift so you can try the shop. There's no real purchasing yet.
+        const START_AMBER = 200;
+
+        // The critter shop. type = which critter (number in CRITTER_TYPES), price, and which currency it costs.
+        const SHOP = [
+            { type: 0, price: 25, currency: "acorns" },   // Mossy Mouse (common)
+            { type: 3, price: 25, currency: "acorns" },   // Acorn Beetle (common)
+            { type: 8, price: 60, currency: "acorns" },   // Honey Bee (uncommon)
+            { type: 9, price: 60, currency: "acorns" },   // Bramble Hog (uncommon)
+            { type: 4, price: 140, currency: "acorns" },   // Dusk Fox (rare)
+            { type: 7, price: 140, currency: "acorns" },   // Moon Owl (rare)
+            { type: 11, price: 80, currency: "amber" },    // Gem Magpie (mythic)
+            { type: 12, price: 80, currency: "amber" },    // Ember Boar (mythic)
+            { type: 13, price: 80, currency: "amber" },    // Storm Hawk (mythic)
+            { type: 5, price: 180, currency: "amber" },    // Golden Stag (legendary)
+            { type: 14, price: 180, currency: "amber" },    // Sunfire Phoenix (legendary)
+        ];
 
         // Battle layout (the phone screen is 360 pixels wide)
         let LANE_Y = 300;             // y position of the lane the units walk along (set when the screen is sized)
@@ -733,6 +865,8 @@
         function freshState() {
             return {
                 acorns: 10,
+                amber: START_AMBER,   // premium currency
+                tapLog: [],           // when you last shook acorns from the canopy (for the 5 minute limit)
                 level: 1,
                 critters: [],     // critters you own, e.g. { type: 0 } means CRITTER_TYPES[0]
                 placed: {},       // which critters are on which branch, e.g. { 0: [2, 5] } = branch 0 holds critters #2 and #5
@@ -744,6 +878,7 @@
         let state = freshState();
 
         function save() {
+            state.savedAt = Date.now();   // so critters can keep gathering while the game is closed
             try { localStorage.setItem("treeworld-save", JSON.stringify(state)); } catch (e) { }
         }
         function load() {
@@ -753,17 +888,29 @@
             } catch (e) { }
         }
 
-        // Tidies up saves from older versions of the game
+        // Tidies up saves from older versions of the game, and catches up on time spent away
         function normalizeState() {
             if (!state.veg) state.veg = {};
+            if (state.amber === undefined) state.amber = START_AMBER;
+            if (!Array.isArray(state.tapLog)) state.tapLog = [];
             for (const b in state.placed) {
                 if (!Array.isArray(state.placed[b])) state.placed[b] = [state.placed[b]];   // older saves: one critter per branch
             }
             delete state.selected;
-            // any critter that isn't on a branch gets a despawn timer
             state.critters.forEach((c, i) => {
-                if (c.timeLeft === undefined && !isPlaced(i)) c.timeLeft = EXPIRE_SECONDS;
+                if (isPlaced(i)) {
+                    delete c.timeLeft;
+                    if (c.gatherLeft === undefined) startGathering(c);
+                } else if (!c.bought && !c.leaving) {
+                    c.timeLeft = Math.min(c.timeLeft === undefined ? EXPIRE_SECONDS : c.timeLeft, EXPIRE_SECONDS);
+                }
             });
+            // critters on branches kept gathering while the game was closed
+            const away = state.savedAt ? Math.max(0, (Date.now() - state.savedAt) / 1000) : 0;
+            if (away > 1) tickGather(Math.min(away, 12 * 3600));
+            // a bought critter that never got a branch: go back to choosing one
+            const pending = state.critters.findIndex((c, i) => c.bought && !isPlaced(i));
+            if (pending >= 0) assigning = pending;
         }
 
         // Which screen we're on: "tree" or "battle"
@@ -807,8 +954,17 @@
             refresh();
         }
 
+        // How many critters are waiting around at the base right now (not on a branch, not leaving, not bought)
+        function patrolCount() {
+            return state.critters.filter((c, i) => !isPlaced(i) && !c.leaving && !c.bought).length;
+        }
+
         function getCritter() {
             if (state.acorns < CRITTER_COST) return;
+            if (patrolCount() >= PATROL_CAP) {
+                say("Only " + PATROL_CAP + " critters can wait at the base. Assign one to a branch (or let one leave) first.");
+                return;
+            }
             state.acorns -= CRITTER_COST;
             const typeIndex = pickRandomCritter();
             // the new critter walks in from the LEFT edge of the screen and patrols the ground
@@ -824,7 +980,7 @@
             return Object.values(state.placed).some(list => list.includes(critterIndex));
         }
 
-        // Which branch is this critter on? Returns null if it's still patrolling the ground.
+        // Which branch is this critter on? Returns null if it's still on the ground.
         function branchOf(critterIndex) {
             for (const b in state.placed) {
                 if (state.placed[b].includes(critterIndex)) return Number(b);
@@ -846,21 +1002,65 @@
             else if (assigning !== null && assigning > index) assigning -= 1;
         }
 
-        // Counts down the despawn timer on critters that are still patrolling. Only runs on the tree screen.
+        // ---- Acorn gathering (critters on branches work while you're away too) ----
+
+        // Starts (or restarts) a critter's gathering cycle
+        function startGathering(c) {
+            const t = CRITTER_TYPES[c.type];
+            c.gatherLeft = t.gatherMin * 60;   // seconds until it falls asleep
+            c.gathered = 0;                    // acorns collected so far this cycle
+            c.sleeping = false;
+        }
+
+        // Acorn multiplier: bonus if this branch's vegetation is the kind the critter likes
+        function gatherMult(ci) {
+            const b = branchOf(ci);
+            if (b === null) return 1;
+            return state.veg[b] === CRITTER_TYPES[state.critters[ci].type].likes ? VEG_BONUS : 1;
+        }
+
+        // Moves every gatherer forward by dt seconds. When a critter's time is up it falls asleep.
+        function tickGather(dt) {
+            state.critters.forEach((c, ci) => {
+                if (c.gatherLeft === undefined || c.sleeping || !isPlaced(ci)) return;
+                const t = CRITTER_TYPES[c.type];
+                const step = Math.min(dt, c.gatherLeft);
+                c.gathered = (c.gathered || 0) + (t.gatherAcorns / (t.gatherMin * 60)) * gatherMult(ci) * step;
+                c.gatherLeft -= step;
+                if (c.gatherLeft <= 0) { c.gatherLeft = 0; c.sleeping = true; }
+            });
+        }
+
+        // Tapping a sleeping critter: take its acorns and wake it up
+        function collectSleeper(ci) {
+            const c = state.critters[ci];
+            const amount = Math.max(1, Math.round(c.gathered || 0));
+            state.acorns += amount;
+            const p = critterPos(ci);
+            treePops.push({ x: p.x, y: p.y - 10, time: 0.9, text: "+" + amount });
+            startGathering(c);
+            say(CRITTER_TYPES[c.type].name + " woke up and handed over " + amount + " acorns.");
+            refresh();
+        }
+
+        // ---- Leaving the base ----
+
+        // Counts down the despawn timer on critters waiting at the base. When it hits zero the critter
+        // starts walking off to the right, and is removed once it's off the screen.
         function tickExpiry(dt) {
-            let goneName = null;
             for (let i = state.critters.length - 1; i >= 0; i--) {
                 const c = state.critters[i];
+                if (c.leaving) {
+                    if (c.px > VW + 30) { removeCritter(i); refresh(); }   // gone
+                    continue;
+                }
                 if (c.timeLeft === undefined || isPlaced(i)) continue;
                 c.timeLeft -= dt;
                 if (c.timeLeft <= 0) {
-                    goneName = CRITTER_TYPES[c.type].name;
-                    removeCritter(i);
+                    c.timeLeft = 0;
+                    c.leaving = true;   // start walking away
+                    say(CRITTER_TYPES[c.type].name + " got bored and is wandering off!");
                 }
-            }
-            if (goneName) {
-                say(goneName + " wandered off! Assign new critters to a branch before their timer runs out.");
-                refresh();
             }
         }
 
@@ -995,7 +1195,12 @@
 
                 if (c.speed === undefined) c.speed = 20 + Math.random() * 14;   // each critter has its own pace
                 if (c.px === undefined) { c.px = lo + Math.random() * (hi - lo); c.pdir = Math.random() < 0.5 ? -1 : 1; }
-                if (b !== null) c.px = Math.max(lo, Math.min(hi, c.px));        // keep branch critters on their branch
+
+                if (c.leaving) { c.px += 70 * dt; return; }                     // time's up: walk off to the right
+                if (b !== null) {
+                    if (c.sleeping) return;                                       // sleeping critters stay put
+                    c.px = Math.max(lo, Math.min(hi, c.px));                      // keep branch critters on their branch
+                }
 
                 c.px += c.pdir * c.speed * (b !== null ? 1 : 1.8) * dt;         // ground patrols are a bit quicker
                 if (c.px >= hi) { c.px = hi; c.pdir = -1; }
@@ -1074,6 +1279,19 @@
             }
         }
 
+        // "Zzz" and a pill showing how many acorns a sleeping critter is holding
+        function drawSleepBadge(x, y, amount, now) {
+            const sway = Math.sin(now / 500) * 2;
+            ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+            ctx.font = "bold 12px system-ui"; ctx.fillText("z", x + 16, y - 14 + sway);
+            ctx.font = "bold 15px system-ui"; ctx.fillText("Z", x + 24, y - 24 - sway);
+            ctx.font = "bold 18px system-ui"; ctx.fillText("Z", x + 34, y - 36 + sway);
+            ctx.fillStyle = "rgba(0,0,0,.7)"; roundRect(x - 24, y - 54, 48, 22, 9); ctx.fill();
+            ctx.fillStyle = "#ffd98a"; ctx.font = "bold 13px system-ui";
+            ctx.fillText("+" + amount, x, y - 38);
+            ctx.textAlign = "left";
+        }
+
         function drawTree() {
             ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
             const now = performance.now();
@@ -1106,6 +1324,13 @@
             ctx.beginPath(); ctx.arc(TRUNK_X - cr * 0.45, gy - th + cr * 0.2, cr * 0.6, 0, Math.PI * 2); ctx.fill();
             ctx.beginPath(); ctx.arc(TRUNK_X + cr * 0.5, gy - th + cr * 0.25, cr * 0.55, 0, Math.PI * 2); ctx.fill();
 
+            // how many acorns are left to shake out of the leaves
+            const acornsLeft = canopyAcornsLeft();
+            ctx.fillStyle = "rgba(0,0,0,.45)"; roundRect(TRUNK_X - 46, gy - th - 12, 92, 24, 10); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
+            ctx.fillText(acornsLeft > 0 ? acornsLeft + "/" + CANOPY_TAP_LIMIT + " acorns" : "Next in " + canopyWaitText(), TRUNK_X, gy - th + 4);
+            ctx.textAlign = "left";
+
             // branches, their vegetation, and the critters pacing along them
             for (let i = 0; i < state.level; i++) {
                 const s = slotPos(i);
@@ -1117,8 +1342,16 @@
                 const list = state.placed[i] || [];
                 list.forEach((ci) => {
                     const c = state.critters[ci];
-                    const bob = Math.abs(Math.sin(now / 220 + ci)) * 3;   // little hops while pacing
-                    drawCritter(c.type, c.px, s.y + 8 - bob, 18);
+                    if (c.sleeping) {
+                        const breathe = Math.sin(now / 700 + ci) * 1.5;   // slow breathing
+                        ctx.globalAlpha = 0.6;
+                        drawCritter(c.type, c.px, s.y + 10 + breathe, 18);
+                        ctx.globalAlpha = 1;
+                        drawSleepBadge(c.px, s.y + 8, Math.round(c.gathered || 0), now);
+                    } else {
+                        const bob = Math.abs(Math.sin(now / 220 + ci)) * 3;   // little hops while pacing
+                        drawCritter(c.type, c.px, s.y + 8 - bob, 18);
+                    }
                 });
 
                 // while choosing a branch for a critter: highlight every branch and show how full it is
@@ -1133,7 +1366,7 @@
                 }
             }
 
-            // critters patrolling the ground, each with its despawn countdown floating overhead
+            // critters on the ground: waiting at the base (with a despawn timer), newly bought, or walking away
             state.critters.forEach((c, ci) => {
                 if (branchOf(ci) !== null) return;
                 const p = critterPos(ci);
@@ -1143,11 +1376,23 @@
                     ctx.beginPath(); ctx.arc(p.x, p.y - bob, p.r + 8, 0, Math.PI * 2); ctx.stroke();
                 }
                 drawCritter(c.type, p.x, p.y - bob, p.r);
-                const secs = Math.max(0, Math.ceil(c.timeLeft));
-                ctx.fillStyle = "rgba(0,0,0,.65)"; roundRect(p.x - 19, p.y - p.r - 34, 38, 20, 8); ctx.fill();
-                ctx.fillStyle = secs <= 15 ? "#ff8a7a" : "#fff";
-                ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
-                ctx.fillText(secs + "s", p.x, p.y - p.r - 19);
+                if (c.leaving) return;   // walking away: no timer
+
+                let label, pill = "rgba(0,0,0,.65)", ink = "#fff";
+                if (c.bought) {
+                    label = "New"; pill = "rgba(227,154,38,.95)"; ink = "#2a1c05";
+                } else {
+                    const secs = Math.max(0, Math.ceil(c.timeLeft));
+                    label = secs + "s";
+                    if (secs <= BLINK_AT) {   // last seconds: blink red
+                        const on = Math.floor(now / 350) % 2 === 0;
+                        pill = on ? "rgba(205,45,45,.95)" : "rgba(0,0,0,.65)";
+                        ink = on ? "#fff" : "#ff6a5a";
+                    }
+                }
+                ctx.fillStyle = pill; roundRect(p.x - 19, p.y - p.r - 34, 38, 20, 8); ctx.fill();
+                ctx.fillStyle = ink; ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
+                ctx.fillText(label, p.x, p.y - p.r - 19);
                 ctx.textAlign = "left";
             });
 
@@ -1164,7 +1409,7 @@
 
             // "+1" popups
             ctx.fillStyle = "#b8791a"; ctx.font = "bold 18px system-ui"; ctx.textAlign = "center";
-            for (const p of treePops) ctx.fillText("+1", p.x, p.y - (0.8 - p.time) * 50);
+            for (const p of treePops) ctx.fillText(p.text || "+1", p.x, p.y - (0.8 - p.time) * 50);
             ctx.textAlign = "left";
 
             ctx.restore();
@@ -1232,6 +1477,7 @@
         function critterAt(x, wy) {
             let best = null, bestDist = Infinity;
             state.critters.forEach((c, ci) => {
+                if (c.leaving) return;   // critters walking away can't be tapped
                 const p = critterPos(ci);
                 const d = Math.hypot(x - p.x, wy - p.y);
                 if (d < p.r + 12 && d < bestDist) { bestDist = d; best = ci; }
@@ -1251,15 +1497,51 @@
             return best;
         }
 
+        // ---- Canopy acorns: limited to CANOPY_TAP_LIMIT per rolling CANOPY_WINDOW_MS ----
+
+        function recentCanopyTaps() {
+            const now = Date.now();
+            state.tapLog = state.tapLog.filter(t => now - t < CANOPY_WINDOW_MS);
+            return state.tapLog;
+        }
+        function canopyAcornsLeft() { return CANOPY_TAP_LIMIT - recentCanopyTaps().length; }
+        function canopyWaitText() {   // time until the oldest tap drops out of the window, as m:ss
+            const log = recentCanopyTaps();
+            if (log.length === 0) return "0:00";
+            const secs = Math.max(0, Math.ceil((log[0] + CANOPY_WINDOW_MS - Date.now()) / 1000));
+            return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+        }
+        function onCanopy(x, wy) {
+            return Math.hypot(x - TRUNK_X, wy - (groundY() - trunkHeight())) <= canopyRadius() + 6;
+        }
+        function harvestCanopy(x, wy) {
+            if (canopyAcornsLeft() <= 0) {
+                say("The leaves are picked clean. More acorns in " + canopyWaitText() + ". Critters on branches gather acorns for you!");
+                return;
+            }
+            state.tapLog.push(Date.now());
+            state.acorns += 1;
+            treePops.push({ x: x, y: wy, time: 0.8, text: "+1" });
+            refresh();
+        }
+
         function handleTreeTap(x, y) {
             const wy = y + treeTop();   // convert the screen position into tree-world position
 
             // choosing a branch for a critter
             if (assigning !== null) {
-                const bi = branchAt(x, wy);
                 const ci = assigning;
+                const bi = branchAt(x, wy);
+                if (bi === null) {
+                    if (state.critters[ci] && state.critters[ci].bought) {   // you paid for it, so it needs a branch
+                        say("Choose a branch for your new critter first.", true);
+                        return;
+                    }
+                    assigning = null;
+                    say("Cancelled.");
+                    return;
+                }
                 assigning = null;
-                if (bi === null) { say("Cancelled."); return; }
                 say("");
                 assignToBranch(ci, bi);
                 return;
@@ -1274,18 +1556,19 @@
                 return;
             }
 
-            // a critter (on the ground or on a branch) opens its info
+            // a critter: sleeping ones hand over their acorns, awake ones show their info
             const ci = critterAt(x, wy);
-            if (ci !== null) { openCritterInfo(ci); return; }
+            if (ci !== null) {
+                if (state.critters[ci].sleeping) collectSleeper(ci); else openCritterInfo(ci);
+                return;
+            }
 
             // a branch opens the vegetation choices
             const bi = branchAt(x, wy);
             if (bi !== null) { openVegetation(bi); return; }
 
-            // tapped anywhere else on the tree world: collect an acorn
-            state.acorns += 1;
-            treePops.push({ x: x, y: wy, time: 0.8 });
-            refresh();
+            // the leaves: shake out an acorn (limited)
+            if (onCanopy(x, wy)) harvestCanopy(x, wy);
         }
 
         // ============ 6. TREE POP-UPS: CRITTER INFO, ASSIGNING, REPLACING, VEGETATION ============
@@ -1301,10 +1584,12 @@
             const t = CRITTER_TYPES[c.type];
             const b = branchOf(ci);
             const row = (label, value) => '<div class="statRow"><span>' + label + "</span><span>" + value + "</span></div>";
+            const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+            const likedVeg = VEGETATION.find(v => v.key === t.likes);
 
             let html = '<div class="titleRow">' + dot(t) + "<h2>" + t.name + "</h2></div>" +
                 '<div class="roleNote">' + ROLE[t.shape] + " (" + t.shape + "). " + ROLE_NOTE[t.shape] + "</div>" +
-                row("Rarity", t.rarity) +
+                row("Rarity", '<b style="color:' + RARITY_RING[t.rarity] + '">' + t.rarity + "</b>") +
                 row("Health", t.hp) +
                 row("Attack", t.atk + " per second") +
                 row("Reach", t.range || 30) +
@@ -1312,7 +1597,18 @@
                 row("Spawn cooldown", t.cd + "s") +
                 row("Essence cost", t.cost);
             if (t.shape === "circle") html += row("Carries", t.carry + " essence per trip");
-            html += row(b === null ? "Leaves in" : "Lives on", b === null ? Math.ceil(c.timeLeft) + "s" : "branch " + (b + 1));
+
+            // acorn gathering
+            html += row("Gathers", t.gatherAcorns + " acorns per " + t.gatherMin + " min");
+            html += row("Likes", likedVeg.name + " (+" + Math.round((VEG_BONUS - 1) * 100) + "% acorns)");
+
+            if (b === null) {
+                html += row("Leaves in", c.bought ? "never (it's yours)" : Math.ceil(c.timeLeft) + "s");
+            } else {
+                html += row("Lives on", "branch " + (b + 1) + (gatherMult(ci) > 1 ? " (bonus active)" : ""));
+                html += row("Gathered so far", Math.round(c.gathered || 0) + " acorns");
+                html += row("Falls asleep in", clock(c.gatherLeft || 0));
+            }
 
             html += '<div id="panelButtons" style="margin-top:14px">';
             html += '<button class="main" id="closeBtn" style="background:#555;color:#fff;box-shadow:none">Close</button>';
@@ -1331,12 +1627,14 @@
             }
         }
 
-        // Put critter ci on branch bi (replaces nobody if there's room)
+        // Put critter ci on branch bi
         function assignToBranch(ci, bi) {
+            const c = state.critters[ci];
+            if (!c || c.leaving) { say("That critter already left."); return; }
             const list = state.placed[bi] || [];
             if (list.length < BRANCH_CAP) {
                 placeCritter(ci, bi);
-                say(CRITTER_TYPES[state.critters[ci].type].name + " moved onto branch " + (bi + 1) + ".");
+                say(CRITTER_TYPES[c.type].name + " moved onto branch " + (bi + 1) + " and started gathering acorns.");
                 refresh();
             } else {
                 openReplacePicker(ci, bi);   // branch is full: the player has to choose who goes
@@ -1346,11 +1644,22 @@
         function placeCritter(ci, bi) {
             const c = state.critters[ci];
             delete c.timeLeft;   // critters on a branch never despawn
+            delete c.bought;
             if (!state.placed[bi]) state.placed[bi] = [];
             state.placed[bi].push(ci);
             const r = branchRange(bi);
             c.px = r.lo + Math.random() * (r.hi - r.lo);   // start pacing from a spot on the branch
             c.pdir = Math.random() < 0.5 ? -1 : 1;
+            startGathering(c);                              // and start collecting acorns
+        }
+
+        // A critter you paid for can't be left waiting. If you back out, you go back to choosing a branch.
+        function keepChoosingIfBought(ci) {
+            const c = state.critters[ci];
+            if (c && c.bought && !isPlaced(ci)) {
+                assigning = ci;
+                say("Choose a branch for " + CRITTER_TYPES[c.type].name + ".", true);
+            }
         }
 
         // Step 1 of replacing: choose which critter on the full branch to give up
@@ -1372,7 +1681,7 @@
                 b.onclick = () => confirmReplace(ci, bi, victim);
                 list.appendChild(b);
             });
-            document.getElementById("cancelBtn").onclick = closePanel;
+            document.getElementById("cancelBtn").onclick = () => { closePanel(); keepChoosingIfBought(ci); };
             openPanel();
         }
 
@@ -1387,7 +1696,7 @@
                 '<button class="main" id="noBtn" style="background:#555;color:#fff;box-shadow:none">Keep both</button>' +
                 '<button class="main danger" id="yesBtn">Replace</button>' +
                 "</div>";
-            document.getElementById("noBtn").onclick = closePanel;
+            document.getElementById("noBtn").onclick = () => { closePanel(); keepChoosingIfBought(ci); };
             document.getElementById("yesBtn").onclick = () => {
                 removeCritter(victim);                // the old critter is gone for good
                 if (ci > victim) ci -= 1;             // list numbers shifted down by one
@@ -1421,6 +1730,56 @@
             openPanel();
         }
 
+        // ============ 6b. CRITTER SHOP ============
+
+        function pendingPurchase() {   // a critter you bought that still needs a branch
+            return state.critters.findIndex((c, i) => c.bought && !isPlaced(i));
+        }
+
+        function openShop() {
+            const waiting = pendingPurchase() >= 0;
+            panel.innerHTML =
+                "<h2>Critter shop</h2>" +
+                '<div class="balance"><span>Acorns ' + state.acorns + "</span><span>Amber " + state.amber + "</span></div>" +
+                (waiting ? "<p>Place the critter you just bought before buying another.</p>" : "") +
+                "<h3>Buy with acorns</h3><div id=\"shop-acorns\"></div>" +
+                "<h3>Buy with amber</h3><div id=\"shop-amber\"></div>" +
+                '<div id="panelButtons" style="margin-top:8px"><button class="main" id="closeBtn" style="background:#555;color:#fff;box-shadow:none">Close</button></div>';
+
+            SHOP.forEach((item) => {
+                const t = CRITTER_TYPES[item.type];
+                const have = item.currency === "amber" ? state.amber : state.acorns;
+                const row = document.createElement("div");
+                row.className = "shopRow";
+                row.innerHTML = dot(t) +
+                    '<div class="info"><b>' + t.name + '</b><br><small><span style="color:' + RARITY_RING[t.rarity] + '">' + t.rarity + "</span> | " +
+                    ROLE[t.shape] + " | " + t.gatherAcorns + " acorns / " + t.gatherMin + " min</small></div>";
+                const buy = document.createElement("button");
+                buy.className = "buy " + item.currency;
+                buy.textContent = item.price + " " + item.currency;
+                buy.disabled = have < item.price || waiting;
+                buy.onclick = () => buyCritter(item);
+                row.appendChild(buy);
+                document.getElementById("shop-" + item.currency).appendChild(row);
+            });
+            document.getElementById("closeBtn").onclick = closePanel;
+            openPanel();
+        }
+
+        // Pay, then immediately choose a branch for the new critter
+        function buyCritter(item) {
+            if (pendingPurchase() >= 0) return;
+            const have = item.currency === "amber" ? state.amber : state.acorns;
+            if (have < item.price) return;
+            if (item.currency === "amber") state.amber -= item.price; else state.acorns -= item.price;
+            state.critters.push({ type: item.type, bought: true, px: -20, pdir: 1 });   // bought critters never despawn
+            closePanel();
+            scrollGoal = 0;
+            assigning = state.critters.length - 1;
+            say("Choose a branch for " + CRITTER_TYPES[item.type].name + ". It's yours to keep.", true);
+            refresh();
+        }
+
         // ============ 7. TREE SCREEN UPDATES + HAMBURGER MENU ============
 
         let sayTimer = null;
@@ -1435,6 +1794,7 @@
 
         function refresh() {
             document.getElementById("acorns").textContent = "Acorns " + state.acorns;
+            document.getElementById("amber").textContent = "Amber " + state.amber;
             document.getElementById("level").textContent =
                 "Tree " + state.level + "/" + MAX_LEVEL + "\nStages " + state.stagesCleared + "/" + STAGES.length;
 
@@ -1456,6 +1816,7 @@
         };
         menuPanel.addEventListener("click", closeMenu);   // choosing anything in the menu closes it
         document.getElementById("critterBtn").onclick = getCritter;
+        document.getElementById("shopBtn").onclick = openShop;
 
         // Switch between the two screens
         function showScene(name) {
@@ -2075,15 +2436,19 @@
         // ============ 14. THE GAME LOOP ============
 
         let lastTime = 0;
+        let lastWall = Date.now();   // real clock, so gathering keeps going even if the tab was in the background
         let saveClock = 0;
         function frame(now) {
             const dt = Math.min(0.05, (now - lastTime) / 1000);   // seconds since last frame
             lastTime = now;
+            const wall = Date.now();
+            tickGather((wall - lastWall) / 1000);   // critters on branches gather acorns (in any screen)
+            lastWall = wall;
             if (scene === "battle" && battle) {
                 updateBattle(dt);
                 if (battle) { drawBattle(); updateDeckBar(); }
             } else if (scene === "tree") {
-                const paused = overlay.style.display === "flex";   // despawn timers wait while a pop-up is open
+                const paused = overlay.style.display === "flex" || assigning !== null;   // despawn timers wait during pop-ups and while choosing a branch
                 if (!paused) tickExpiry(dt);                       // despawn timers on patrolling critters
                 updateCritterWalk(dt);                             // critters pace around
                 updateTreeScroll(dt);                              // scrolling momentum
@@ -2108,7 +2473,8 @@
         window.addEventListener("resize", fitPhone);
         fitPhone();   // size the phone to your window
         load();
-        say("Drag the tree to scroll. Tap it to collect acorns.");
+        if (assigning !== null) say("Choose a branch for your new critter.", true);
+        else say("Tap the leaves for acorns. Critters on branches gather them for you!");
         refresh();
     </script>
 </body>
