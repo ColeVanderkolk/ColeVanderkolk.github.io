@@ -10,7 +10,7 @@ export default function App() {
     <div className="App">
       {/* Put <Header /> inside only the routes that should display it. */}
       <Routes>
-        <Route path="/" element={<><Header /><TempLanding /></>} />
+        <Route path="/" element={<><TempLanding /></>} />
         <Route path="/3d-dev" element={<HomePage />} />
         <Route path="/critter-game" element={<CritterGame />} />
       </Routes>

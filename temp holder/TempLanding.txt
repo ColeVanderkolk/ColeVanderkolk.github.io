@@ -1,0 +1,131 @@
+@font-face {
+  font-family: 'Nasalization';
+  src: url('../Fonts/Nasalization-rg.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+.temp-landing-wrapper {
+  font-family: 'Nasalization', sans-serif;
+  background-color: var(--cream);
+  color: white;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Top Video Banner */
+.temp-video-banner {
+  position: relative;
+  width: 100%;
+  height: 85vh;
+  background-color: black;
+  overflow: hidden;
+  display: flex;
+  /* XXX = vertical position: one value that means "bottom" (flex-end or flex-start) */
+  align-items: flex-end;
+  /* YYY = horizontal position: one value that means "left" (flex-end or flex-start) */
+  justify-content: flex-start;
+  padding: 2rem;
+  box-sizing: border-box;
+}
+
+.temp-hero-video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+
+.temp-video-overlay {
+  color: white;
+  position: relative;
+  opacity: 0;
+  z-index: 2;
+  text-align: center;
+  background-color: rgba(255, 255, 255, 0);
+  padding: 2rem 3rem;
+  transition: opacity 0.7s ease-out, transform 0.7s ease-out;
+  transform: translateX(-100vw);
+  translate: calc(var(--exit, 0) * 120vw) 0;
+}
+
+.temp-video-overlay h1 {
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.temp-video-overlay.is-visible {
+  transform: translateY(0);
+  opacity: 1;
+  /* put this back, otherwise it never appears */
+  transform: translateX(0);
+}
+
+/* Scroll Sections */
+.temp-content-section {
+  min-height: 80vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6rem 10%;
+  scroll-margin-top: 70px;
+  box-sizing: border-box;
+}
+
+#about {
+  background-color: black;
+}
+
+#goals {
+  background-color: black;
+}
+
+#projects {
+  background-color: black;
+}
+
+#experience {
+  background-color: black;
+}
+
+.temp-section-card {
+  max-width: 800px;
+  width: 100%;
+  background-color: rgba(255, 255, 255, 0);
+  border: 10px solid rgba(207, 207, 255, 0);
+  padding: 3rem;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(255, 255, 255, 0);
+}
+
+.temp-section-card h2 {
+  font-size: x-large;
+  margin-bottom: 1rem;
+}
+
+.temp-section-card h3 {
+  font-size: large;
+  line-height: 1.6;
+}
+
+.temp-section-card ul {
+  padding-left: 1.5rem;
+  margin-bottom: 1.5rem;
+  line-height: 1.6;
+  font-size: medium;
+}
+
+/* Fade In / Fade Out Scroll Animation */
+.fade-section .temp-section-card {
+  opacity: 0;
+  transform: translateX(-100vw);
+  transition: opacity 0.7s ease-out, transform 1s ease-out;
+}
+
+.fade-section.is-visible .temp-section-card {
+  opacity: 1;
+  transform: translateX(0);
+}

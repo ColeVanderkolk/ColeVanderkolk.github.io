@@ -1,115 +1,113 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import Scene, { Safe } from './landing/Scene';
+import { FlightLog, BookGauge, Timeline, Launch } from './landing/Overlays';
+import { LINKS, NAV, HANGAR, BIO, LOG_STEP, TAXI, BOOK_STEP, GAME_STEP, LAST, LAUNCH_ROUTE } from './landing/config';
+import BasicPage from './BasicPage';
 import './TempLanding.css';
 
-export default function TempLanding() {
+const isPhone = () => window.matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 600px)').matches;
+
+export default function TempLanding({ onLaunchFlight }) {
   const navigate = useNavigate();
-  const [loaded, setLoaded] = useState(false);
-  const overlayRef = useRef(null);
+  const { pathname } = useLocation();
+  const [basic, setBasic] = useState(isPhone);
+  const [step, setStep] = useState(0);
+  const [ready, setReady] = useState(false);
+  const dur = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
+
+  const stepRef = useRef(0);
+  const opened = useRef(false);
+  const [cut, setCut] = useState(0); // fade when entering or leaving the taxi view
+  const taxi = useRef(0); // 0 to 1 along the taxiway
+  const go = useCallback((n) => {
+    if (n === TAXI) taxi.current = stepRef.current > TAXI ? 1 : 0;
+    if (n === TAXI || stepRef.current === TAXI) setCut((v) => v + 1);
+    if (n) opened.current = true;
+    stepRef.current = n;
+    setStep(n);
+  }, []);
 
   useEffect(() => {
-    const sections = document.querySelectorAll('.fade-section');
+    if (!ready) return;
+    const t = setTimeout(() => stepRef.current || go(HANGAR), 900);
+    return () => clearTimeout(t);
+  }, [ready, go]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-          } else {
-            entry.target.classList.remove('is-visible');
-          }
-        });
-      },
-      {
-        root: null,
-        rootMargin: '0px',
-        threshold: 0.25,
+  useEffect(() => {
+    if (basic) return;
+    let lastMove = 0, lastWheel = 0;
+    const input = (delta, fresh) => {
+      const now = Date.now(), s = stepRef.current, d = Math.sign(delta);
+      if (!opened.current || !d || now - lastMove < 900) return;
+      if (s === TAXI) { // free scrolling, no snapping
+        const end = d > 0 ? 1 : 0;
+        if (taxi.current !== end) {
+          taxi.current = Math.min(1, Math.max(0, taxi.current + delta / 5000));
+          return;
+        }
       }
-    );
-
-    sections.forEach((section) => observer.observe(section));
-
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    setLoaded(true); // triggers the slide-in
-
-    const onScroll = () => {
-      // XXX = how far the page has scrolled down: window.scrollY
-      const progress = Math.min(window.scrollY / (window.innerHeight * 2), 1);
-      overlayRef.current.style.setProperty('--exit', progress); // 0 to 1
+      if (!fresh && now - lastMove < 1600) return;
+      lastMove = now;
+      go(Math.min(LAST, Math.max(0, s + d)));
     };
-    window.addEventListener('scroll', onScroll);
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    const wheel = (e) => {
+      const now = Date.now(), fresh = now - lastWheel > 180;
+      lastWheel = now;
+      const delta = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+      if (Math.abs(delta) >= 4) input(delta, fresh);
+    };
+    const key = (e) => {
+      const d = ['ArrowDown', 'ArrowRight', 'PageDown'].includes(e.key) ? 1
+        : ['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0;
+      if (d) { e.preventDefault(); input(d * 300, true); }
+    };
+    window.addEventListener('wheel', wheel, { passive: true });
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('wheel', wheel); window.removeEventListener('keydown', key); };
+  }, [basic, go]);
+
+  const launch = useCallback(() => {
+    if (onLaunchFlight) onLaunchFlight();
+    else if (pathname === LAUNCH_ROUTE) setBasic(true);
+    else navigate(LAUNCH_ROUTE);
+  }, [onLaunchFlight, pathname, navigate]);
+
+  if (basic) return <BasicPage />;
 
   return (
-    <div className="temp-landing-wrapper">
-      {/* Looping Video Hero Banner */}
-      <section className="temp-video-banner">
-        {/* Drop your video path inside src="" later */}
-        <video autoPlay muted loop playsInline className="temp-hero-video" src="" />
-        <div
-          className={`temp-video-overlay ${loaded ? 'is-visible' : ''}`}
-          ref={overlayRef}
-        >
-          <h1>Welcome to my Portfolio</h1>
-          <p>Its a work in progress but im happy youre here!</p>
-        </div>
-      </section>
-
-      {/* Main Scroll Sections */}
-      <main>
-        <section id="about" className="temp-content-section fade-section">
-          <div className="temp-section-card">
-            <h2>About Me</h2>
-            <p>I am a Computer science gradute from Western Washington university as of June 2026. <br />
-              With a love of the outdoors, art and world creation, and a drive to live a life worth remembering! </p>
+    <div className="fl-root">
+      <Safe fallback={<BasicPage />}>
+        <Scene step={step} taxi={taxi} dur={dur} onReady={() => setReady(true)} />
+        {step === 0 && <p className="fl-title">{opened.current ? 'Scroll to open the hangar' : 'Pre-flight check...'}</p>}
+        {step === HANGAR && <div className="fl-title"><h1 className="fl-sr">Cole Vanderkolk</h1><p>Scroll to taxi forward</p></div>}
+        {step === BIO && (
+          <div className="fl-bio">
+            <h1>Western Washington University</h1>
+            <h2>Computer Science, Class of June 2026</h2>
+            <p>With a love of the outdoors, art and world creation, and a drive to live a life worth remembering.</p>
           </div>
-        </section>
+        )}
+        {step === LOG_STEP && <FlightLog />}
+        {step === TAXI && <p className="fl-title">My goals. Scroll to taxi to the runway.</p>}
+        {step === BOOK_STEP && <BookGauge />}
+        {step === GAME_STEP && <Timeline />}
+        {step === LAST && <Launch onLaunch={launch} />}
+        {cut > 0 && <div className="fl-cut" key={cut} />}
 
-        <section id="goals" className="temp-content-section fade-section">
-          <div className="temp-section-card">
-            <h2>Goals</h2>
-            <h3>Short Term (1-2 years)</h3>
-            <ul>
-              <li> Learn piano </li>
-              <li> Write one book. </li>
-              <li> Fully build and deploy one mobile game</li>
-              <li> Begin professional career in the software development industry by Jan 2027 </li>
-              <li> Work on physical health: Min of 3 weightlifting sessions a week. Run a sub 25 minute 5k. Prioritize meal planning. </li>
-              <li> Buy a new car </li>
-            </ul>
-            <h3>Long Term (5-10 years)</h3>
-            <ul>
-              <li> Become Financially independent </li>
-              <li> Travel to 15 different countries current countries visited: France, Switzerland, Italy, Aruba, Mexico, Canada. Count 6/15 </li>
-              <li> Become a published author for Primary series, The Pristines</li>
-            </ul>
-          </div>
-        </section>
-
-        <section id="projects" className="temp-content-section fade-section">
-          <div className="temp-section-card">
-            <h2>Current Projects</h2>
-            <ul>
-              <li> The Abandoned station: Progress 12,000/90,000 (2000 words per week)</li>
-              <li> Critters of Yggdrasil: Publish date goal Jan 2027. Current production phase: Design & style</li>
-              <li> Personal website: Working on creating three JS environment (What you're seeing right now is temporary!)</li>
-            </ul>
-          </div>
-        </section>
-
-        <section id="experience" className="temp-content-section fade-section">
-          <div className="temp-section-card">
-            <h2>Experience</h2>
-            <ul>
-              <li> Nexus games labs summer 2026 game development internship: During this internship I worked and led a team of 5 in creating a online game playable through the browser</li>
-            </ul>
-          </div>
-        </section>
-      </main>
+        <nav className="fl-nav">
+          <select aria-label="Jump to section" value="" onChange={(e) => { go(Number(e.target.value)); e.target.blur(); }}>
+            <option value="" disabled>Skip to...</option>
+            {NAV.map(([label, n]) => <option key={label} value={n}>{label}</option>)}
+          </select>
+          <button onClick={launch}>Start flying</button>
+        </nav>
+        <nav className="fl-links">
+          {LINKS.map((l) => l.href
+            ? <a key={l.label} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>
+            : <span key={l.label} title="Coming soon">{l.label}</span>)}
+        </nav>
+      </Safe>
     </div>
   );
 }
